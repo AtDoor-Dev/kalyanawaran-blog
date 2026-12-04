@@ -1,0 +1,29 @@
+name: Snapshot tag on merge
+
+# Every push (PR merge or direct push) to dev, qa or main gets a tag on the new head,
+# so any earlier state of these branches can be found and restored:
+#   snapshot/<branch>/<YYYYMMDD-HHMMSS UTC>-<short sha>
+# List:    git fetch --tags && git tag -l 'snapshot/qa/*' --sort=-creatordate
+# Restore: git switch -c restore-qa snapshot/qa/<stamp>   (then open a PR)
+# snapshot/* tags must never be deleted (local pre-push and Claude Code hooks refuse it).
+# Master copy: matrimony/tools/git-hooks/tag-on-merge.yml
+
+on:
+  push:
+    branches: [dev, qa, main]
+
+permissions:
+  contents: write
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create snapshot tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="snapshot/${GITHUB_REF_NAME}/$(date -u +%Y%m%d-%H%M%S)-${GITHUB_SHA::7}"
+          gh api "repos/${GITHUB_REPOSITORY}/git/refs" \
+            -f ref="refs/tags/${TAG}" -f sha="${GITHUB_SHA}"
+          echo "Created ${TAG} -> ${GITHUB_SHA}" >> "$GITHUB_STEP_SUMMARY"
